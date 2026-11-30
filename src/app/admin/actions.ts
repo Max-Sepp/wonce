@@ -2,6 +2,7 @@
 
 import { eq, inArray } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { notifyLive } from "@/lib/live";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import {
@@ -50,6 +51,7 @@ export async function deleteSubmission(fd: FormData) {
   await requireAdmin();
   await deleteSubmissionsWhere(eq(submissions.id, idFrom(fd)));
   refresh();
+  notifyLive();
 }
 
 export async function deleteSubmissions(fd: FormData) {
@@ -59,6 +61,7 @@ export async function deleteSubmissions(fd: FormData) {
   const rows = await db.delete(submissions).where(inArray(submissions.id, ids)).returning({ imageKey: submissions.imageKey });
   await deleteImages(rows.map((r) => r.imageKey));
   refresh();
+  notifyLive();
 }
 
 export async function deleteTeam(fd: FormData) {
@@ -67,6 +70,7 @@ export async function deleteTeam(fd: FormData) {
   await deleteSubmissionsWhere(eq(submissions.teamId, id));
   await db.delete(teams).where(eq(teams.id, id));
   refresh();
+  notifyLive();
 }
 
 export async function deleteChallenge(fd: FormData) {
@@ -75,6 +79,7 @@ export async function deleteChallenge(fd: FormData) {
   await deleteSubmissionsWhere(eq(submissions.challengeId, id));
   await db.delete(challenges).where(eq(challenges.id, id));
   refresh();
+  notifyLive();
 }
 
 export async function toggleChallenge(fd: FormData) {
@@ -82,6 +87,7 @@ export async function toggleChallenge(fd: FormData) {
   const id = idFrom(fd);
   await db.update(challenges).set({ active: fd.get("active") === "true" }).where(eq(challenges.id, id));
   refresh();
+  notifyLive();
 }
 
 export async function createChallenge(_: FormState, fd: FormData): Promise<FormState> {
@@ -94,5 +100,6 @@ export async function createChallenge(_: FormState, fd: FormData): Promise<FormS
   if (!Number.isInteger(points) || points < 0 || points > 100000) return { error: "Points must be a whole number." };
   await db.insert(challenges).values({ title, description, points });
   refresh();
+  notifyLive();
   return { ok: `Added “${title}”.` };
 }

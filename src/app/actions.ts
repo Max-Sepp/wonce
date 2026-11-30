@@ -2,6 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
+import { notifyLive } from "@/lib/live";
 import { db, schema } from "@/db";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { clearTeamSession, getTeam, setTeamSession } from "@/lib/session";
@@ -96,5 +97,6 @@ export async function submitChallenge(_: FormState, fd: FormData): Promise<FormS
     throw e;
   }
   refresh();
+  notifyLive();
   return { ok: "Challenge completed!" };
 }

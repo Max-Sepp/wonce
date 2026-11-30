@@ -3,8 +3,8 @@
 Teams sign up, complete photo challenges, and race up a live leaderboard.
 
 - **`/join`** – create a team (name + passphrase) or join an existing one. Teammates share the passphrase.
-- **`/`** – the team's challenge list. Photos are compressed **in the browser** to < 35 KB (WebP, JPEG fallback) before upload; the server re-checks the size and the real file type.
-- **`/leaderboard`** – ranking (ties go to whoever got there first) plus a live stream of completions, polled every 5 s.
+- **`/`** – the team's challenge list, kept live (teammates' completions and new challenges appear on their own). Photos are compressed **in the browser** to < 35 KB (WebP, JPEG fallback) before upload; the server re-checks the size and the real file type.
+- **`/leaderboard`** – ranking (ties go to whoever got there first) plus a live stream of completions, pushed to the browser over Server-Sent Events (`/api/feed/stream`) with animated updates.
 - **`/admin`** – password-protected: create/hide/delete challenges, delete submissions (single or bulk) and teams. Deleting removes points and the stored image.
 
 ## Quick start (SQLite)
@@ -54,3 +54,12 @@ Drivers without a public URL are served through `/api/images/<key>`. Keys are ra
 - Every admin Server Action runs `requireAdmin()` on the server. Next.js checks the request origin on Server Actions, which protects against CSRF.
 - Uploads are limited to 35 KB, and the type is read from the file's bytes, not the client's label (JPEG, WebP or PNG only). Images are served with `nosniff` and a strict CSP.
 - The rate limiter keeps its counts in memory on each instance. On serverless hosts with many instances, add a rate limit at the edge or WAF as well.
+
+## Live updates
+
+`/leaderboard` keeps an `EventSource` open to `/api/feed/stream`, and a team's `/` page keeps one open to `/api/team/stream` (signed-in teams only). Each server instance runs a hub (`src/lib/live.ts`) with one channel per stream (`board`, `team:<id>`):
+
+- Writes on the same instance call `notifyLive()`, so viewers see them within about 150 ms.
+- While anyone is watching, the hub also re-reads the leaderboard every `LIVE_SYNC_MS` (default 3000) and only pushes when something changed. That picks up writes from other instances or replicas without Postgres `LISTEN/NOTIFY`, which doesn't work through Supabase's transaction pooler.
+
+The database is queried once per channel per change, not once per viewer. If a host cuts long-running responses short (serverless timeouts), `EventSource` reconnects by itself and gets a fresh snapshot. Behind nginx, the `X-Accel-Buffering: no` header turns off response buffering.

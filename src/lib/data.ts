@@ -25,6 +25,26 @@ export type FeedItem = {
 
 export async function getLeaderboard(): Promise<LeaderboardRow[]> {
   await connection();
+  return queryLeaderboard();
+}
+
+export async function getFeed(limit = 40): Promise<FeedItem[]> {
+  await connection();
+  return queryFeed(limit);
+}
+
+export type LiveSnapshot = { leaderboard: LeaderboardRow[]; feed: FeedItem[] };
+
+/**
+ * Leaderboard + feed for the live display. Safe to call outside a request
+ * (the live hub refreshes it from a timer), so it skips `connection()`.
+ */
+export async function getLiveSnapshot(): Promise<LiveSnapshot> {
+  const [leaderboard, feed] = await Promise.all([queryLeaderboard(), queryFeed()]);
+  return { leaderboard, feed };
+}
+
+async function queryLeaderboard(): Promise<LeaderboardRow[]> {
   const points = sql<number>`coalesce(sum(${challenges.points}), 0)`.mapWith(Number);
   const lastAt = max(submissions.createdAt);
   const rows = await db
@@ -44,8 +64,7 @@ export async function getLeaderboard(): Promise<LeaderboardRow[]> {
   return rows.map((r) => ({ ...r, lastAt: r.lastAt ? new Date(r.lastAt).toISOString() : null }));
 }
 
-export async function getFeed(limit = 40): Promise<FeedItem[]> {
-  await connection();
+async function queryFeed(limit = 40): Promise<FeedItem[]> {
   const rows = await db
     .select({
       id: submissions.id,
@@ -69,6 +88,20 @@ export async function getFeed(limit = 40): Promise<FeedItem[]> {
 
 export async function getChallengesForTeam(teamId: number) {
   await connection();
+  return queryChallengesForTeam(teamId);
+}
+
+export type TeamChallenge = Awaited<ReturnType<typeof queryChallengesForTeam>>[number];
+export type TeamSnapshot = { challenges: TeamChallenge[] } | { gone: true };
+
+/** A team's challenge list for its live stream; `gone` if the team was deleted. Request-free like getLiveSnapshot. */
+export async function getTeamSnapshot(teamId: number): Promise<TeamSnapshot> {
+  const [team] = await db.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).limit(1);
+  if (!team) return { gone: true };
+  return { challenges: await queryChallengesForTeam(teamId) };
+}
+
+async function queryChallengesForTeam(teamId: number) {
   const [list, done] = await Promise.all([
     db
       .select()
