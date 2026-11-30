@@ -10,7 +10,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Challenge Hunt",
+  title: "wonce",
   description: "Form a team, complete challenges, climb the leaderboard.",
 };
 
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <header className="sticky top-0 z-10 border-b border-border bg-background/85 backdrop-blur">
           <nav className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
             <Link href="/" className="font-bold tracking-tight">
-              <span className="text-accent">●</span> Challenge Hunt
+              <span className="text-accent">●</span> wonce
             </Link>
             <Link href="/" className="text-sm text-muted hover:text-foreground">Challenges</Link>
             <Link href="/leaderboard" className="text-sm text-muted hover:text-foreground">Leaderboard</Link>

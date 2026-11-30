@@ -1,4 +1,4 @@
-# Challenge Hunt
+# Wonce
 
 Teams sign up, complete photo challenges, and race up a live leaderboard.
 
