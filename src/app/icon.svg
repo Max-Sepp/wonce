@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#e8590c"/>
+  <!-- summit flag -->
+  <path d="M32 9v12" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M33.5 9.5h11l-3 4 3 4h-11z" fill="#ffd8a8"/>
+  <!-- mountain -->
+  <path d="M8 54 32 21l24 33z" fill="#fff"/>
+  <!-- snow line / ridge -->
+  <path d="M24 32l5 4 3-3 4 4 4-5" fill="none" stroke="#e8590c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

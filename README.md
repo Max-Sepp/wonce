@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Challenge Hunt
 
-## Getting Started
+Teams sign up, complete photo challenges, and race up a live leaderboard.
 
-First, run the development server:
+- **`/join`** – create a team (name + passphrase) or join an existing one. Teammates share the passphrase.
+- **`/`** – the team's challenge list. Photos are compressed **in the browser** to < 35 KB (WebP, JPEG fallback) before upload; the server re-checks the size and the real file type.
+- **`/leaderboard`** – ranking (ties go to whoever got there first) plus a live stream of completions, polled every 5 s.
+- **`/admin`** – password-protected: create/hide/delete challenges, delete submissions (single or bulk) and teams. Deleting removes points and the stored image.
+
+## Quick start (SQLite)
 
 ```bash
+cp .env.example .env.local     # set SESSION_SECRET and ADMIN_PASSWORD
+npm install
+npm run db:migrate             # creates ./data/local.db
+npm run db:seed                # optional: adds sample climbing challenges
+npm run db:seed:demo           # optional: challenges + 8 demo teams with completions (passphrase: demo-climb)
+npm run db:seed:demo -- --reset  # remove the demo teams again before the real event
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Database: SQLite locally → Postgres in production
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Drizzle ORM. The dialect is picked from `DATABASE_URL`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| `DATABASE_URL`         | Dialect  | Schema                    | Migrations         |
+| ---------------------- | -------- | ------------------------- | ------------------ |
+| `file:./data/local.db` | SQLite   | `src/db/schema.sqlite.ts` | `drizzle/sqlite`   |
+| `postgres://…`         | Postgres | `src/db/schema.pg.ts`     | `drizzle/postgres` |
 
-## Learn More
+To move to Postgres (for example Supabase), set `DATABASE_URL` to the Postgres URL and run `npm run db:migrate`.
 
-To learn more about Next.js, take a look at the following resources:
+**Changing the schema:** edit **both** schema files the same way, then run `npm run db:generate`. That writes migrations for both dialects. App code only uses query-builder features both dialects support, through the single `db`/`schema` export in `src/db/index.ts`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Moving existing data between databases is not automated. Usually you start production with an empty Postgres database.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Image storage (`STORAGE_DRIVER`)
 
-## Deploy on Vercel
+All drivers implement the small `StorageDriver` interface in `src/lib/storage/types.ts` (`put / get / delete / publicUrl`).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Driver         | Notes |
+| -------------- | ----- |
+| `db` (default) | Stores images as bytes in the database. Needs no setup. Fine at 35 KB per image. |
+| `local`        | Saves files to `LOCAL_STORAGE_DIR`. Needs a persistent disk. |
+| `supabase`     | Uses the Supabase Storage REST API with the service-role key, which stays on the server only. Create the bucket first. With `SUPABASE_PUBLIC_BUCKET=true`, images are served straight from Supabase's CDN. |
+| `s3`           | Works with any S3-compatible store: AWS, Cloudflare R2, MinIO, B2, or Supabase's S3 endpoint. |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Drivers without a public URL are served through `/api/images/<key>`. Keys are random UUIDs that never change, so responses are cached as immutable.
+
+## Security notes
+
+- Team passphrases are hashed with scrypt. Sessions are HMAC-signed, httpOnly cookies.
+- Admin login checks the password in constant time and is rate-limited (5 attempts per 15 min per IP). The admin cookie is `SameSite=Strict` and lasts 8 h. Its signing key includes `ADMIN_PASSWORD`, so changing the password signs out every admin.
+- Every admin Server Action runs `requireAdmin()` on the server. Next.js checks the request origin on Server Actions, which protects against CSRF.
+- Uploads are limited to 35 KB, and the type is read from the file's bytes, not the client's label (JPEG, WebP or PNG only). Images are served with `nosniff` and a strict CSP.
+- The rate limiter keeps its counts in memory on each instance. On serverless hosts with many instances, add a rate limit at the edge or WAF as well.
